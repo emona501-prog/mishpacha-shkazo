@@ -316,7 +316,19 @@ h1{font-family:var(--disp);font-size:34px;line-height:1.05;text-align:center;col
 #intro video{max-width:100%;max-height:100%;width:auto;height:100%;object-fit:contain}
 #introGo{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);min-width:220px;font-size:20px;animation:glow 1.2s infinite}
 #intro .iskip{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;padding:7px 14px;border-radius:18px;background:rgba(0,0,0,.55);color:#fff;font-size:14px}
-@media (max-height:640px){.opp .b{min-height:40px}.opp{--w:28px}.opp .tv{display:none}.mybank{--w:32px}.hand{--w:min(22vw,96px)}.mid{min-height:62px}}
+/* 4 יריבים ומעלה: רשת צפופה של 4 בשורה, בלי גלילה */
+.opps.many{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;overflow:visible;padding-bottom:4px}
+.opps.many .opp{--w:25px;flex:none;max-width:none;padding:5px 5px 4px;gap:2px;border-radius:11px}
+.opps.many .opp .av{display:none}
+.opps.many .opp .nm{font-size:12.5px}
+.opps.many .opp .sc{font-size:13px}
+.opps.many .opp .b{min-height:37px;gap:3px;padding-inline-start:2px}
+.opps.many .opp .meta{font-size:10.5px;gap:1px}
+.opps.many .opp .tv{display:none}
+.opps.many .opp .noset{height:35px;width:36px;font-size:9.5px}
+.opps.many .lead{font-size:8.5px;padding:0 4px}
+.opps.many~.mid{min-height:70px}
+@media (max-height:640px){.opp .b{min-height:40px}.opp{--w:28px}.opp .tv{display:none}.opps.many~.mid{min-height:50px}.opps.many .opp .b{min-height:32px}.mybank{--w:32px}.hand{--w:min(22vw,96px)}.mid{min-height:62px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 </style>
@@ -384,7 +396,7 @@ var Engine = (function () {
     wat: { n: 'וואט דאל', t: 'dead', v: 0, c: 3, e: '📱', d: 'קלף מת' }
   };
 
-  var HAND = 5, MAXP = 6, FREEZE_MS = 5 * 60 * 1000, REFILL = 40;
+  var HAND = 5, MAXP = 8, FREEZE_MS = 5 * 60 * 1000, REFILL = 40;
   var DUMP_MIN = 5000, VOTE_MS = 45000, REFILL_MS = 30000, AWAY_MS = 4000, VOX_PER_GAME = 5;
 
   function kind(c) { return c.split('-')[0]; }
@@ -670,7 +682,7 @@ var Engine = (function () {
           break;
         }
         if (s.phase !== 'lobby') fail('המשחק כבר התחיל');
-        if (s.players.length >= MAXP) fail('החדר מלא (עד 6 שחקנים)');
+        if (s.players.length >= MAXP) fail('החדר מלא (עד ' + MAXP + ' שחקנים)');
         var nm = String(a.name || 'שחקן').slice(0, 16), base = nm, k = 2;
         while (s.players.some(function (p) { return p.name === nm; })) nm = base + ' ' + (k++);
         s.players.push(a.bot ? { id: pid, name: nm, bot: 1 } : { id: pid, name: nm });
@@ -1308,13 +1320,13 @@ var Bot = (function () {
     var h = '<h1 style="font-size:28px">משפחה שכזו</h1>';
     if (!local) h += '<div class="code"><small>קוד החדר</small><b>' + room + '</b></div>';
     else h += '<div class="note">מצב אימון: את/ה נגד המחשב. אפשר להוסיף או להוריד שחקנים.</div>';
-    h += '<div class="lab">שחקנים (' + S.players.length + '/6)</div><div class="plist">' + S.players.map(function (p) {
+    h += '<div class="lab">שחקנים (' + S.players.length + '/' + E.MAXP + ')</div><div class="plist">' + S.players.map(function (p) {
       var off = !local && p.id !== ME && !presence[p.id];
       return '<div class="pl' + (p.id === ME ? ' me' : '') + '"><div class="av">' + esc(p.name.charAt(0)) + '</div><div class="nm">' + esc(p.name) + '</div>' +
         (p.bot ? '<span class="tag">מחשב</span>' : '') + (p.id === S.host ? '<span class="tag">מנהל/ת</span>' : '') + (off ? '<span class="tag off">לא מחובר/ת</span>' : '') +
         (host && p.id !== ME ? '<button class="xbtn" data-act="kick" data-p="' + p.id + '">✕</button>' : '') + '</div>';
     }).join('') + '</div>';
-    if (local && S.players.length < 6) h += '<button class="btn line sm" data-act="addBot">➕ להוסיף שחקן מחשב</button>';
+    if (local && S.players.length < E.MAXP) h += '<button class="btn line sm" data-act="addBot">➕ להוסיף שחקן מחשב</button>';
     if (!local) h += '<button class="btn wa" data-act="invite">📱 להזמין את המשפחה בוואטסאפ</button>';
     if (host) {
       h += '<div class="opts"><div class="opt"><span>⏳ זמן לתור (שניות)</span><div class="seg">' + [20, 30, 45, 60].map(function (v) {
@@ -1382,7 +1394,7 @@ var Bot = (function () {
       '<button class="ib" data-act="chat">💬' + (unread > 0 && !chatOpen ? '<span class="dot">' + Math.min(unread, 99) + '</span>' : '') + '</button>' +
       '<button class="ib" data-act="sound">' + (soundOn ? '🔊' : '🔇') + '</button><button class="ib" data-act="menu">☰</button></div>';
 
-    h += '<div class="opps">' + others.map(function (p) {
+    h += '<div class="opps' + (others.length > 3 ? ' many' : '') + '">' + others.map(function (p) {
       var P = S.P[p.id], top = P.bank[P.bank.length - 1], fr = E.isFrozen(S, p.id, t);
       var active = (S.phase === 'play' && S.turn === p.id) || (S.phase === 'battle' && S.battle.wait === p.id);
       var cls = 'opp' + (active ? ' turn' : '') + (fr ? ' frozen' : '') + (ui.target ? (stealIds.indexOf(p.id) >= 0 ? ' pick' : ' nopick') : '');
