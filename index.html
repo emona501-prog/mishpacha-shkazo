@@ -312,6 +312,10 @@ h1{font-family:var(--disp);font-size:34px;line-height:1.05;text-align:center;col
 #table.on{padding-bottom:calc(53px + env(safe-area-inset-bottom))}
 #table .hand{padding-bottom:8px}
 #table .ov{bottom:calc(53px + env(safe-area-inset-bottom))}
+#intro{position:fixed;inset:0;z-index:200;background:#060a1c;display:flex;align-items:center;justify-content:center}
+#intro video{max-width:100%;max-height:100%;width:auto;height:100%;object-fit:contain}
+#introGo{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);min-width:220px;font-size:20px;animation:glow 1.2s infinite}
+#intro .iskip{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;padding:7px 14px;border-radius:18px;background:rgba(0,0,0,.55);color:#fff;font-size:14px}
 @media (max-height:640px){.opp .b{min-height:40px}.opp{--w:28px}.opp .tv{display:none}.mybank{--w:32px}.hand{--w:min(22vw,96px)}.mid{min-height:62px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -335,6 +339,7 @@ h1{font-family:var(--disp);font-size:34px;line-height:1.05;text-align:center;col
 <div id="react"></div>
 <div id="bubs"></div>
 <div id="flash"></div>
+<div id="intro" style="display:none"><video id="introV" playsinline preload="auto"></video><button class="btn gold" id="introGo" data-act="introGo">▶ כניסה למשחק</button><button class="iskip" data-act="introSkip">דלג ›</button></div>
 <div id="toast"></div>
 
 <script>
@@ -1890,6 +1895,8 @@ var Bot = (function () {
       case 'closeChat': if (e.target === el || el.tagName === 'BUTTON') { chatOpen = false; $('#chat').style.display = 'none'; render(); } break;
       case 'sendChat': sendChat(); break;
       case 'qGo': qGo(); break;
+      case 'introGo': introGo(); break;
+      case 'introSkip': introEnd(); break;
       case 'react': ui.react = true; drawReact(); break;
       case 'closeReact': ui.mic = null; if (Rec.on) recStop(true); else { ui.react = false; drawReact(); } break;
       case 'emo': sendReact(d.e); break;
@@ -1955,10 +1962,31 @@ var Bot = (function () {
   });
   document.addEventListener('pointerdown', keepAwake, { once: true });
 
+  /* ---------------- סרטון פתיחה: פעם ביום, רק כשנכנסים מהאתר ---------------- */
+  function introEnd() {
+    var el = $('#intro'), v = $('#introV');
+    try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
+    el.style.display = 'none'; LS.set('ms_intro', new Date().toDateString());
+  }
+  function introShow() {
+    if (!/^https?:$/.test(location.protocol)) return;            // בקובץ מקומי אין סרטון
+    if (LS.get('ms_intro') === new Date().toDateString()) return;   // כבר ראו היום
+    if (urlRoom && myName) return;                                 // חוזרים למשחק באמצע: לא מעכבים
+    var v = $('#introV');
+    v.poster = IMAGES.cover; v.src = 'intro.mp4';
+    v.onended = introEnd; v.onerror = introEnd;
+    $('#intro').style.display = 'flex';
+  }
+  function introGo() {
+    unlockAudio(); $('#introGo').style.display = 'none';
+    var p = $('#introV').play(); if (p && p.catch) p.catch(introEnd);
+  }
+
   /* ---------------- התחלה ---------------- */
   $('#chatQuick').innerHTML = EMO.slice(0, 10).map(function (e) { return '<button data-act="emo" data-e="' + e + '">' + e + '</button>'; }).join('');
   drawHome();
   render();
+  introShow();
   if (FIREBASE_CONFIG && urlRoom && myName) {
     // חיבור מחדש אוטומטי אחרי רענון
     Online.init().then(function () {
