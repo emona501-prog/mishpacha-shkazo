@@ -281,6 +281,14 @@ h1{font-family:var(--disp);font-size:34px;line-height:1.05;text-align:center;col
 #flash .card{animation:pop .45s cubic-bezier(.2,1.5,.4,1),floaty 1.6s ease-in-out .45s infinite alternate}
 .zoomc .card{animation:floaty 2.2s ease-in-out infinite alternate}
 @keyframes floaty{from{transform:translateY(0) rotate(-1.2deg)}to{transform:translateY(-7px) rotate(1.2deg)}}
+.lead{font-style:normal;font-size:10px;font-weight:700;padding:1px 7px;border-radius:10px;background:linear-gradient(180deg,var(--gold2),var(--gold));color:#2a1a00;white-space:nowrap}
+.set .more{position:absolute;bottom:-6px;inset-inline-end:-10px;background:var(--teal);color:#04201f;font-size:10px;font-weight:700;border-radius:9px;padding:0 5px;z-index:2;white-space:nowrap}
+.set .card:nth-child(3){margin-inline-start:calc(var(--w)*-.45);transform:rotate(-14deg) translateY(4px)}
+.gal{display:flex;flex-direction:column;gap:9px;--w:74px}
+.gi{display:flex;gap:11px;align-items:flex-start;padding:8px;border-radius:13px;background:rgba(255,255,255,.05)}
+.gi b{font-family:var(--disp);font-weight:400;font-size:16px;color:var(--gold2);display:block}
+.gi .cnt{font-size:12.5px;color:var(--teal);font-weight:600}
+.gi p{font-size:13.5px;line-height:1.45;text-align:right;margin-top:3px}
 @media (max-height:640px){.opp .b{min-height:40px}.opp{--w:28px}.opp .tv{display:none}.mybank{--w:32px}.hand{--w:min(22vw,96px)}.mid{min-height:62px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -348,7 +356,7 @@ var Engine = (function () {
   };
 
   var HAND = 5, MAXP = 6, FREEZE_MS = 5 * 60 * 1000, REFILL = 40;
-  var DUMP_MIN = 5000, VOTE_MS = 45000, REFILL_MS = 30000, AWAY_MS = 3000;
+  var DUMP_MIN = 5000, VOTE_MS = 45000, REFILL_MS = 30000, AWAY_MS = 4000;
 
   function kind(c) { return c.split('-')[0]; }
   function def(c) { return CARDS[kind(c)]; }
@@ -361,6 +369,19 @@ var Engine = (function () {
     for (var i = 0; i < set.cards.length; i++) v += val(set.cards[i]);
     return set.x2 ? v * 2 : v;
   }
+  // סוג הסט: הנכס שבו (ג'וקר לא קובע)
+  function setKind(set) {
+    for (var i = 0; i < set.cards.length; i++) if (typ(set.cards[i]) === 'asset') return kind(set.cards[i]);
+    return null;
+  }
+  function topSet(s, pid) { var b = s.P[pid].bank; return b[b.length - 1]; }
+  // האם הקלף יכול לפתוח גניבה על השחקן: ריקייי, ג'וקר, או נכס זהה לסט העליון שלו
+  function canAttack(s, c, target) {
+    var t = typ(c), set = topSet(s, target);
+    if (!set) return false;
+    return t === 'steal' || t === 'joker' || (t === 'asset' && kind(c) === setKind(set));
+  }
+  function rank(s, pid) { return score(s, pid) * 100 + s.P[pid].bank.length; }
   function score(s, pid) {
     var b = s.P[pid].bank, v = 0;
     for (var i = 0; i < b.length; i++) v += setValue(b[i]);
@@ -404,7 +425,7 @@ var Engine = (function () {
   function newRoom(hostId, hostName) {
     return {
       ver: 1, seq: 0, phase: 'lobby', host: hostId,
-      opts: { turnSec: 10, firstSafe: true },
+      opts: { turnSec: 30, firstSafe: true },
       players: [{ id: hostId, name: hostName }],
       P: {}, draw: [], discard: [], turn: null, deadline: 0, round: 0,
       audit: null, battle: null, vote: null, refill: null, log: [], fx: null, winner: null
@@ -462,9 +483,10 @@ var Engine = (function () {
   function finish(s, now) {
     var best = -1, win = null;
     s.players.forEach(function (p) {
-      var v = score(s, p.id);
+      var v = rank(s, p.id);
       if (v > best) { best = v; win = p.id; }
     });
+    best = score(s, win);
     s.phase = 'end'; s.winner = win; s.vote = null; s.refill = null; s.battle = null; s.deadline = 0;
     say(s, now, '🏆 המשחק נגמר! ' + nameOf(s, win) + ' ניצח/ה עם ' + best.toLocaleString('en-US') + ' ש"ח');
     fx(s, { k: 'end', p: win });
@@ -473,7 +495,7 @@ var Engine = (function () {
   function leader(s) {
     var best = -1, id = null;
     s.players.forEach(function (p) {
-      var v = score(s, p.id);
+      var v = rank(s, p.id);
       if (v > best) { best = v; id = p.id; }
     });
     return id;
@@ -505,7 +527,10 @@ var Engine = (function () {
   // ---------- קרב גניבה ----------
   function closeBattle(s, now, winner) {
     var b = s.battle, A = b.att, D = b.def;
-    b.played.forEach(function (x) { s.discard.push(x.c); });
+    var extra = [];
+    b.played.forEach(function (x) { var t = typ(x.c); if (t === 'asset' || t === 'joker') extra.push(x.c); else s.discard.push(x.c); });
+    var prize = topSet(s, D);
+    if (prize) prize.cards = prize.cards.concat(extra); else extra.forEach(function (c) { s.discard.push(c); });
     var aN = nameOf(s, A), dN = nameOf(s, D);
     if (winner === 'att') {
       var set = s.P[D].bank.pop();
@@ -545,8 +570,12 @@ var Engine = (function () {
   // אילו קלפים מותר לשחק כתגובה בקרב
   function battleOptions(s, pid) {
     var b = s.battle; if (!b || b.wait !== pid) return [];
-    var ok = b.stage === 'defend' ? ['block', 'cancel', 'shula'] : b.stage === 'counter' ? ['steal'] : ['block', 'cancel'];
-    return s.P[pid].hand.filter(function (c) { return ok.indexOf(typ(c)) >= 0; });
+    var ok = b.stage === 'defend' ? ['block', 'cancel', 'shula', 'joker'] : b.stage === 'counter' ? ['steal', 'joker'] : ['block', 'cancel'];
+    return s.P[pid].hand.filter(function (c) {
+      var t = typ(c);
+      if (t === 'asset') return b.stage !== 'shula' && kind(c) === b.kind;   // נכס זהה לסט שעל הכף
+      return ok.indexOf(t) >= 0;
+    });
   }
 
   // ---------- רשימת המהלכים החוקיים (למסך ולבוטים) ----------
@@ -574,10 +603,14 @@ var Engine = (function () {
       if (validPair(h[i], h[j]) && !(s.audit && (typ(h[i]) === 'joker' || typ(h[j]) === 'joker')))
         out.push({ type: 'bank', a: h[i], b: h[j] });
     }
+    var dt = s.discard[s.discard.length - 1];
+    if (dt) h.forEach(function (c) {   // זוג עם הקלף העליון בערימת הזרוקים
+      if (validPair(c, dt) && !(s.audit && (typ(c) === 'joker' || typ(dt) === 'joker'))) out.push({ type: 'bank', a: c, d: true });
+    });
     h.forEach(function (c) {
       var t = typ(c);
-      if (t === 'steal' && !s.audit) s.players.forEach(function (p) {
-        if (p.id !== pid && stealable(s, p.id, now)) out.push({ type: 'steal', c: c, target: p.id });
+      if ((t === 'steal' || t === 'joker' || t === 'asset') && !s.audit) s.players.forEach(function (p) {
+        if (p.id !== pid && stealable(s, p.id, now) && canAttack(s, c, p.id)) out.push({ type: 'steal', c: c, target: p.id });
       });
       if (t === 'shabbat' && !s.audit) me.bank.forEach(function (set, k) {
         if (!set.x2) out.push({ type: 'shabbat', c: c, set: k });
@@ -645,22 +678,27 @@ var Engine = (function () {
         if (s.turn !== pid) fail('זה לא התור שלך');
         var me = s.P[pid]; me.missed = 0;
         if (a.type === 'bank') {
-          if (a.a === a.b || me.hand.indexOf(a.a) < 0 || me.hand.indexOf(a.b) < 0) fail('הקלפים לא ביד');
+          if (a.d) {
+            a.b = s.discard[s.discard.length - 1];
+            if (!a.b) fail('ערימת הזרוקים ריקה');
+            if (me.hand.indexOf(a.a) < 0) fail('הקלף לא ביד');
+          } else if (a.a === a.b || me.hand.indexOf(a.a) < 0 || me.hand.indexOf(a.b) < 0) fail('הקלפים לא ביד');
           if (!validPair(a.a, a.b)) fail('זה לא זוג: צריך שני נכסים זהים, או ג׳וקר עם נכס');
           if (s.audit && (typ(a.a) === 'joker' || typ(a.b) === 'joker')) fail('שיפי בודקת חשבונות: רק נכסים רגילים הסיבוב');
-          take(s, pid, a.a); take(s, pid, a.b);
+          take(s, pid, a.a); if (a.d) s.discard.pop(); else take(s, pid, a.b);
           me.bank.push({ cards: [a.a, a.b], x2: false });
           say(s, now, nameOf(s, pid) + ' הפקיד/ה זוג בבנק: ' + def(typ(a.a) === 'joker' ? a.b : a.a).n + ' 💰', 'bank');
           fx(s, { k: 'bank', p: pid, c: typ(a.a) === 'joker' ? a.a : a.b });
           endTurn(s, now);
         } else if (a.type === 'steal') {
-          if (typ(a.c) !== 'steal') fail('צריך קלף ריקייי כדי לגנוב');
-          if (s.audit) fail('שיפי בודקת חשבונות: אין קלפי פעולה הסיבוב');
+          if (s.audit) fail('שיפי בודקת חשבונות: אין גניבות הסיבוב');
           if (a.target === pid || !s.P[a.target]) fail('בחר/י יריב');
+          if (me.hand.indexOf(a.c) < 0) fail('הקלף לא ביד');
           if (!stealable(s, a.target, now)) fail('אי אפשר לגנוב מהשחקן הזה כרגע');
+          if (!canAttack(s, a.c, a.target)) fail('כדי לגנוב צריך ריקייי, ג׳וקר, או נכס זהה לסט העליון שלו');
           take(s, pid, a.c);
           s.phase = 'battle';
-          s.battle = { att: pid, def: a.target, stage: 'defend', played: [{ p: pid, c: a.c }] };
+          s.battle = { att: pid, def: a.target, stage: 'defend', kind: setKind(topSet(s, a.target)), played: [{ p: pid, c: a.c }] };
           battleWait(s, a.target, turnMs(s, a.target));
           s.deadline = s.battle.deadline;
           say(s, now, nameOf(s, pid) + ' מנסה לגנוב מ' + nameOf(s, a.target) + '! ⚔️', 'steal');
@@ -729,6 +767,14 @@ var Engine = (function () {
         s.deadline = b.deadline;
         break;
 
+      // ----- שחקן שחזר אחרי שפספס תורות -----
+      case 'back':
+        if (!s.P[pid] || !s.P[pid].missed) fail('early');
+        s.P[pid].missed = 0;
+        if (s.phase === 'play' && s.turn === pid) s.deadline = now + s.opts.turnSec * 1000;
+        if (s.phase === 'battle' && s.battle.wait === pid) { s.battle.deadline = now + s.opts.turnSec * 1000; s.deadline = s.battle.deadline; }
+        break;
+
       // ----- הקפאה -----
       case 'freeze':
         if (s.phase !== 'play') fail('אפשר להקפיא רק בזמן משחק רגיל');
@@ -785,7 +831,7 @@ var Engine = (function () {
   return {
     CARDS: CARDS, HAND: HAND, MAXP: MAXP, DUMP_MIN: DUMP_MIN,
     kind: kind, def: def, typ: typ, val: val, setValue: setValue, score: score, nameOf: nameOf,
-    isFrozen: isFrozen, validPair: validPair, stealable: stealable, legal: legal, battleOptions: battleOptions,
+    isFrozen: isFrozen, validPair: validPair, setKind: setKind, canAttack: canAttack, stealable: stealable, legal: legal, battleOptions: battleOptions,
     newRoom: newRoom, act: act, leader: leader
   };
 })();
@@ -808,8 +854,10 @@ var Bot = (function () {
     if (s.phase === 'vote') return { type: 'vote', v: s.round < 1 && rnd() < 0.7 ? 'go' : 'end' };
     if (s.phase === 'refill') return { type: 'refill' };
     var by = function (t) { return L.filter(function (x) { return x.type === t; }); };
-    var bank = by('bank').sort(function (x, y) { return E.val(y.a) + E.val(y.b) - E.val(x.a) - E.val(x.b); });
-    var steal = by('steal').sort(function (x, y) {
+    var dtop = s.discard[s.discard.length - 1], bv = function (x) { return E.val(x.a) + E.val(x.d ? dtop : x.b); };
+    var bank = by('bank').sort(function (x, y) { return bv(y) - bv(x); });
+    var tv = function (x) { var b = s.P[x.target].bank; return E.setValue(b[b.length - 1]); };
+    var steal = by('steal').filter(function (x) { return E.typ(x.c) !== 'joker' || tv(x) >= 60000; }).sort(function (x, y) {
       var bx = s.P[x.target].bank, by2 = s.P[y.target].bank;
       return E.setValue(by2[by2.length - 1]) - E.setValue(bx[bx.length - 1]);
     });
@@ -934,18 +982,28 @@ var Bot = (function () {
       '" data-c="' + c + '"' + (act ? ' data-act="' + act + '"' : '') + '>' + ph + '</div>';
   }
   function setHTML(set, lock) {
-    return '<div class="set">' + set.cards.map(function (c) { return cardHTML(c, '', 'zoom'); }).join('') +
-      (set.x2 ? '<span class="x2">×2</span>' : '') + (lock ? '<span class="lk">🔒</span>' : '') + '</div>';
+    var n = set.cards.length, show = n > 3 ? set.cards.slice(0, 2).concat(set.cards[n - 1]) : set.cards;
+    return '<div class="set">' + show.map(function (c) { return cardHTML(c, '', 'zoom'); }).join('') +
+      (n > 3 ? '<span class="more">' + n + ' קלפים</span>' : '') + (set.x2 ? '<span class="x2">×2</span>' : '') + (lock ? '<span class="lk">🔒</span>' : '') + '</div>';
   }
+  var CARDHELP = {
+    rik: 'קלף הגניבה החזק: גונב את הסט העליון של כל יריב, מכל סוג. היריב יכול להגן.',
+    blk: 'משחקים כשמנסים לגנוב ממך. הגניבה נעצרת, אבל התוקף יכול לנסות שוב עם קלף נוסף.',
+    nah: 'משחקים כשמנסים לגנוב ממך. הגניבה מבוטלת סופית, ואי אפשר לענות על זה.',
+    shu: 'משחקים כשמנסים לגנוב ממך. הגניבה נעצרת, והתוקף מאבד לך את הסט העליון שלו. הוא יכול להינצל רק עם חסימה או נחמן.',
+    shb: 'מניחים על סט בבנק שלך, והשווי שלו מוכפל. סט מוכפל שנגנב נשאר מוכפל.',
+    shf: 'מהרגע ששולפים ועד שהתור חוזר אליך: אין גניבות, אין שבת קודש ואין ג׳וקר. רק זוגות רגילים.',
+    wat: 'קלף מת שתופס מקום ביד. אי אפשר לשחק או לזרוק אותו. נפטרים ממנו רק אם זורקים יחד איתו נכס מהיד.'
+  };
   var HELP = {
-    asset: 'נכס. שני נכסים זהים הם זוג שמפקידים בבנק. כל קלף שווה את הסכום שכתוב עליו.',
-    joker: 'ג׳וקר! מתחבר לכל נכס והופך אותו לזוג. שווה 80,000 ₪.',
-    steal: 'גניבה: שולפים על יריב ולוקחים לו את הסט העליון בבנק, אלא אם הוא חוסם.',
-    block: 'חסימה: משחקים כשמנסים לגנוב ממך. התוקף יכול לנסות שוב עם ריקייי נוסף.',
+    asset: 'נכס. שני נכסים זהים הם זוג שמפקידים בבנק. נכס בודד משמש גם לגנוב סט של אותו נכס מיריב, וגם להגן על סט כזה שלך.',
+    joker: 'ג׳וקר, שווה 80,000 ₪. מתחבר לכל נכס והופך אותו לזוג. אפשר גם לגנוב איתו כל סט, או להגן איתו על כל סט. ג׳וקר ששוחק בקרב מצטרף לסט של המנצח.',
+    steal: 'גניבה: שולפים על יריב ולוקחים לו את הסט העליון בבנק, מכל סוג, אלא אם הוא מגן.',
+    block: 'חסימה: משחקים כשמנסים לגנוב ממך. התוקף יכול לנסות שוב עם קלף נוסף.',
     shula: 'חוסם את הגניבה וגם לוקח לתוקף את הסט העליון שלו!',
     cancel: 'מבטל את הגניבה סופית. אי אפשר לענות עליו.',
     shabbat: 'מניחים על סט בבנק שלך והוא שווה כפול.',
-    audit: 'סיבוב שלם: אף אחד לא משתמש בקלפי פעולה ולא בג׳וקר. רק זוגות של נכסים רגילים.',
+    audit: 'סיבוב שלם: אין גניבות, אין קלפי פעולה ואין ג׳וקר. רק זוגות של נכסים רגילים.',
     dead: 'קלף מת שתופס מקום ביד. נפטרים ממנו רק יחד עם נכס בשווי 5,000 ₪ ומעלה.'
   };
 
@@ -1112,9 +1170,9 @@ var Bot = (function () {
 
   /* ---------------- הבזקים ---------------- */
   var FXT = {
-    steal: function (f) { return N(f.a) + ' שולפ/ת ריקייי על ' + N(f.d) + '!'; },
-    resteal: function (f) { return N(f.p) + ' לא מוותר/ת. עוד ריקייי!'; },
-    block: function (f) { return N(f.p) + ': תחשבי שוב!'; },
+    steal: function (f) { return E.typ(f.c) === 'steal' ? N(f.a) + ' שולפ/ת ריקייי על ' + N(f.d) + '!' : N(f.a) + ' מנסה לגנוב מ' + N(f.d) + '!'; },
+    resteal: function (f) { return N(f.p) + ' לא מוותר/ת. עוד קלף!'; },
+    block: function (f) { return E.typ(f.c) === 'block' ? N(f.p) + ': תחשבי שוב!' : N(f.p) + ' מגן/ה על הסט!'; },
     shulaPlay: function (f) { return N(f.p) + ': אכלת אותה שולה!'; },
     shabbat: function (f) { return N(f.p) + ' הכפיל/ה סט. שבת קודש!'; },
     audit: function (f) { return N(f.p) + ': חוק זה חוק! סיבוב בלי קלפי פעולה'; },
@@ -1165,7 +1223,7 @@ var Bot = (function () {
       h += '<div class="note">המשחק ברשת ייפתח כשיחוברו פרטי <b>Firebase</b>.<br>בינתיים אפשר לשחק ולבדוק הכל במצב אימון.</div>';
     }
     h += '<div class="sep">אימון</div><button class="btn ' + (online ? 'line' : 'gold') + '" data-act="practice">🤖 אימון נגד המחשב</button>' +
-      '<button class="btn line sm" data-act="rules">📜 איך משחקים?</button></div>';
+      '<div class="row"><button class="btn line sm" data-act="rules">📜 איך משחקים?</button><button class="btn line sm" data-act="cards">🃏 הקלפים</button></div></div>';
     $('#home').innerHTML = h;
   }
   function readName() {
@@ -1223,7 +1281,7 @@ var Bot = (function () {
     if (local && S.players.length < 6) h += '<button class="btn line sm" data-act="addBot">➕ להוסיף שחקן מחשב</button>';
     if (!local) h += '<button class="btn wa" data-act="invite">📱 להזמין את המשפחה בוואטסאפ</button>';
     if (host) {
-      h += '<div class="opts"><div class="opt"><span>⏳ זמן לתור (שניות)</span><div class="seg">' + [10, 15, 20, 30].map(function (v) {
+      h += '<div class="opts"><div class="opt"><span>⏳ זמן לתור (שניות)</span><div class="seg">' + [20, 30, 45, 60].map(function (v) {
         return '<button data-act="optT" data-v="' + v + '" class="' + (S.opts.turnSec === v ? 'on' : '') + '">' + v + '</button>'; }).join('') + '</div></div>' +
         '<div class="opt"><span>🔒 הסט הראשון בבנק מוגן מגניבה</span><div class="seg"><button data-act="optF" data-v="1" class="' + (S.opts.firstSafe ? 'on' : '') + '">כן</button>' +
         '<button data-act="optF" data-v="0" class="' + (S.opts.firstSafe ? '' : 'on') + '">לא</button></div></div></div>';
@@ -1231,7 +1289,7 @@ var Bot = (function () {
     h += '<div class="grow"></div>';
     if (host) h += '<button class="btn gold" data-act="start"' + (S.players.length < 2 ? ' disabled' : '') + '>' + (S.players.length < 2 ? 'מחכים לעוד שחקנים...' : '🚀 להתחיל לשחק!') + '</button>';
     else h += '<div class="note">⏳ מחכים ש<b>' + N(S.host) + '</b> יתחיל/תתחיל את המשחק...</div>';
-    h += '<div class="row">' + '<button class="btn line sm" data-act="chat">💬 צ׳אט</button>' + '<button class="btn line sm" data-act="rules">📜 חוקים</button><button class="btn line sm" data-act="leave">יציאה</button></div>';
+    h += '<div class="row">' + '<button class="btn line sm" data-act="chat">💬 צ׳אט</button>' + '<button class="btn line sm" data-act="rules">📜 חוקים</button><button class="btn line sm" data-act="cards">🃏 קלפים</button><button class="btn line sm" data-act="leave">יציאה</button></div>';
     $('#lobby').innerHTML = h;
   }
 
@@ -1244,6 +1302,7 @@ var Bot = (function () {
     } else if (sel.length === 1) {
       var c = sel[0], f = function (t) { return L.filter(function (x) { return x.type === t && x.c === c; }); };
       o.steal = f('steal'); o.shab = f('shabbat'); o.audit = f('audit')[0]; o.disc = f('discard')[0];
+      o.bankD = L.filter(function (x) { return x.type === 'bank' && x.d && x.a === c; })[0];
     }
     o.pass = L.filter(function (x) { return x.type === 'pass'; })[0];
     return o;
@@ -1264,12 +1323,13 @@ var Bot = (function () {
       return '<div class="hint">' + (S.audit && jk && bothA ? 'שיפי בודקת חשבונות: בלי ג׳וקר הסיבוב' : 'זה לא זוג. צריך שני נכסים זהים, או ג׳וקר עם נכס') + '</div>';
     }
     var c = sel[0], t = E.typ(c);
-    if (t === 'steal') h += a.steal.length ? '<button class="btn red" data-act="stealMode">🗡️ לגנוב!</button>' : '';
+    if (a.bankD) h += '<button class="btn gold" data-act="bankD">💰 זוג עם הזרוקים</button>';
+    if (a.steal.length) h += '<button class="btn red" data-act="stealMode">🗡️ לגנוב' + (t === 'steal' ? '!' : ' סט') + '</button>';
     if (t === 'shabbat') h += a.shab.length ? '<button class="btn green" data-act="shabMode">🕯️ להכפיל סט</button>' : '';
     if (t === 'audit' && a.audit) h += '<button class="btn green" data-act="audit">📖 להפעיל</button>';
     if (a.disc) h += '<button class="btn line" data-act="discard">🗑️ לזרוק</button>';
     if (t === 'dead') h += '<div class="hint">קלף מת. בחר/י יחד איתו נכס של 5,000 ₪ ומעלה כדי להיפטר ממנו</div>';
-    else if (t === 'asset' || t === 'joker') h = '<div class="hint" style="flex:1">בחר/י עוד קלף לזוג, או</div>' + h;
+    else if ((t === 'asset' || t === 'joker') && !a.bankD && !a.steal.length) h = '<div class="hint" style="flex:1">בחר/י עוד קלף לזוג, או</div>' + h;
     else if (S.audit && (t === 'steal' || t === 'shabbat' || t === 'audit')) h = '<div class="hint" style="flex:1">שיפי בודקת: בלי קלפי פעולה</div>' + h;
     else if (t === 'steal' && !a.steal.length) h = '<div class="hint" style="flex:1">אין כרגע ממי לגנוב</div>' + h;
     else if (t === 'shabbat' && !a.shab.length) h = '<div class="hint" style="flex:1">אין סט להכפיל</div>' + h;
@@ -1279,6 +1339,7 @@ var Bot = (function () {
 
   function drawTable() {
     var t = now(), my = S.P[ME], others = S.players.filter(function (p) { return p.id !== ME; });
+    var lead = E.leader(S); if (lead && !E.score(S, lead)) lead = null;
     var stealIds = ui.target ? E.legal(S, ME, t).filter(function (x) { return x.type === 'steal' && x.c === ui.target; }).map(function (x) { return x.target; }) : [];
     var unread = chat.filter(function (m) { return m.p !== ME && m.k !== 'r' && m.t > chatSeenT; }).length;
     var h = '<div class="top"><div class="ttl">משפחה שכזו' + (room ? '<small>#' + room + '</small>' : '<small>אימון</small>') + '</div>' +
@@ -1290,7 +1351,7 @@ var Bot = (function () {
       var active = (S.phase === 'play' && S.turn === p.id) || (S.phase === 'battle' && S.battle.wait === p.id);
       var cls = 'opp' + (active ? ' turn' : '') + (fr ? ' frozen' : '') + (ui.target ? (stealIds.indexOf(p.id) >= 0 ? ' pick' : ' nopick') : '');
       var off = mode === 'online' && !presence[p.id];
-      return '<div class="' + cls + '" data-act="opp" data-p="' + p.id + '"><div class="h"><div class="av">' + esc(p.name.charAt(0)) + '</div><div class="nm">' + esc(p.name) + '</div>' +
+      return '<div class="' + cls + '" data-act="opp" data-p="' + p.id + '"><div class="h"><div class="av">' + esc(p.name.charAt(0)) + '</div><div class="nm">' + esc(p.name) + '</div>' + (lead === p.id ? '<i class="lead">מוביל/ה</i>' : '') +
         (fr ? '🧊' : '') + (off ? '<span class="off"></span>' : '') + '</div>' +
         '<div class="sc">' + fmt(E.score(S, p.id)) + '</div>' +
         '<div class="b">' + (top ? setHTML(top, !E.stealable(S, p.id, t)) : '<div class="noset">בנק ריק</div>') + '<div class="meta"><span>🏦 ' + P.bank.length + '</span><span>✋ ' + P.hand.length + '</span></div></div>' +
@@ -1311,7 +1372,7 @@ var Bot = (function () {
       ' <button class="btn sm line" data-act="unfreeze">חזרתי!</button></div>';
 
     var n = my.bank.length;
-    h += '<div class="mybank"><div class="h"><span>🏦 הבנק שלי · ' + n + ' סטים</span><b>' + fmt(E.score(S, ME)) + '</b></div><div class="sets">' +
+    h += '<div class="mybank"><div class="h"><span>🏦 הבנק שלי · ' + n + ' סטים' + (lead === ME ? ' <i class="lead">מוביל/ה</i>' : '') + '</span><b>' + fmt(E.score(S, ME)) + '</b></div><div class="sets">' +
       (n ? my.bank.map(function (set, i) {
         var top = i === n - 1, safe = !top || (S.opts.firstSafe && n === 1);
         var pickable = ui.pickSet && !set.x2;
@@ -1343,8 +1404,8 @@ var Bot = (function () {
       h += '<p>' + st + '</p><div class="trow"><div class="tbar" id="tbar2"><i></i></div><div class="tnum" id="tnum2"></div></div>';
       if (mine) {
         var opts = E.battleOptions(S, ME);
-        if (opts.length) h += '<p style="color:var(--gold2)">' + (b.stage === 'counter' ? 'יש לך עוד ריקייי! לשלוף?' : 'במה מגיבים?') + '</p><div class="resp">' + opts.map(function (c) {
-          return '<button data-act="respond" data-c="' + c + '">' + cardHTML(c) + E.def(c).d + '</button>'; }).join('') + '</div>';
+        if (opts.length) h += '<p style="color:var(--gold2)">' + (b.stage === 'counter' ? 'אפשר לנסות שוב! במה?' : 'במה מגיבים?') + '</p><div class="resp">' + opts.map(function (c) {
+          var tt = E.typ(c); return '<button data-act="respond" data-c="' + c + '">' + cardHTML(c) + (tt === 'asset' ? 'נכס זהה' : tt === 'joker' ? 'ג׳וקר' : E.def(c).d) + '</button>'; }).join('') + '</div>';
         else h += '<p style="color:var(--dim)">אין לך קלף מתאים ביד</p>';
         h += '<button class="btn line" data-act="bpass">🏳️ ' + (b.stage === 'defend' ? 'לוותר על הסט' : b.stage === 'counter' ? 'לוותר על הגניבה' : 'לספוג את שולה') + '</button>';
       } else h += '<p style="color:var(--dim)">⏳ מחכים ל' + N(b.wait) + '</p>';
@@ -1371,7 +1432,7 @@ var Bot = (function () {
         else h += '<button class="btn line" data-act="freeze"' + (my.freezeUsed || S.phase !== 'play' ? ' disabled' : '') + '>🧊 הקפאה ל-5 דקות ' + (my.freezeUsed ? '(כבר נוצלה)' : '(פעם אחת במשחק)') + '</button>';
       }
       if (mode === 'online') h += '<button class="btn wa" data-act="invite">📱 לשלוח קישור בוואטסאפ</button>';
-      h += '<button class="btn line" data-act="rules">📜 איך משחקים?</button><button class="btn line" data-act="leave">🚪 יציאה מהמשחק</button><button class="btn gold" data-act="closeOv">חזרה למשחק</button></div></div>';
+      h += '<div class="row"><button class="btn line" data-act="rules">📜 חוקים</button><button class="btn line" data-act="cards">🃏 הקלפים</button></div><button class="btn line" data-act="leave">🚪 יציאה מהמשחק</button><button class="btn gold" data-act="closeOv">חזרה למשחק</button></div></div>';
     }
     return h;
   }
@@ -1391,13 +1452,21 @@ var Bot = (function () {
     }
     if (ui.rules) h += '<div class="ov" data-act="closeRules" style="z-index:70"><div class="sheet"><h2>📜 איך משחקים</h2><div class="rules">' +
       '<h3>המטרה</h3>לצבור הכי הרבה כסף בבנק עד סוף המשחק.' +
-      '<h3>בכל תור עושים דבר אחד</h3><ul><li><b>מפקידים זוג:</b> שני נכסים זהים, או ג׳וקר עם נכס.</li><li><b>גונבים:</b> שולפים ריקייי על הסט העליון של יריב.</li>' +
+      '<h3>בכל תור עושים דבר אחד</h3><ul><li><b>מפקידים זוג:</b> שני נכסים זהים, או ג׳וקר עם נכס.</li><li><b>זוג עם הזרוקים:</b> קלף מהיד עם הקלף העליון בערימת הזרוקים.</li><li><b>גונבים</b> את הסט העליון של יריב: עם נכס זהה לסט שלו, עם ג׳וקר, או עם ריקייי.</li>' +
       '<li><b>שבת קודש:</b> מכפילים סט בבנק שלך.</li><li><b>שיפי:</b> סיבוב שלם בלי קלפי פעולה.</li><li><b>זורקים קלף</b> שלא צריך.</li></ul>בסוף התור משלימים ל-5 קלפים.' +
       '<h3>הבנק</h3>הסטים נערמים אחד על השני. רק הסט העליון חשוף לגניבה' + (S && S.opts.firstSafe ? ', והסט הראשון תמיד מוגן' : '') + '.' +
-      '<h3>קרב גניבה</h3><ul><li><b>תחשבי שוב ריקייי:</b> חוסם. התוקף יכול לשלוף ריקייי נוסף.</li><li><b>נחמן שומר הנכסים:</b> מבטל את הגניבה סופית.</li><li><b>אכלת אותה שולה:</b> חוסם ולוקח לתוקף סט.</li></ul>' +
+      '<h3>קרב גניבה</h3>המותקף מגן, התוקף יכול לנסות שוב, וכן הלאה. מי ששיחק אחרון זוכה בסט. <b>נכסים וג׳וקרים ששוחקו בקרב מצטרפים לסט</b>, כך שהוא שווה יותר.<ul><li><b>נכס זהה או ג׳וקר:</b> מגן על הסט (וגם תוקף).</li><li><b>תחשבי שוב ריקייי:</b> חוסם. התוקף יכול לנסות שוב.</li><li><b>נחמן שומר הנכסים:</b> מבטל את הגניבה סופית.</li><li><b>אכלת אותה שולה:</b> חוסם ולוקח לתוקף סט.</li></ul>' +
       '<h3>וואט דאל</h3>קלף מת שנתקע ביד. נפטרים ממנו רק יחד עם נכס של 5,000 ₪ ומעלה.' +
       '<h3>סוף המשחק</h3>כשהקופה נגמרת מצביעים. אם ממשיכים, המוביל מוסיף 40 קלפים. כשמסיימים, מי שיש לו הכי הרבה כסף בבנק ניצח.' +
-      '</div><button class="btn gold" data-act="closeRules">הבנתי</button></div></div>';
+      '</div><div class="row"><button class="btn line" data-act="cards">🃏 כל הקלפים</button><button class="btn gold" data-act="closeRules">הבנתי</button></div></div></div>';
+    if (ui.cards) {
+      var tot = 0, k; for (k in E.CARDS) tot += E.CARDS[k].c;
+      h += '<div class="ov" data-act="closeCards" style="z-index:68"><div class="sheet"><div style="display:flex;align-items:center"><h2 style="flex:1;text-align:right">🃏 הקלפים במשחק (' + tot + ')</h2><button class="ib" data-act="closeCards">✕</button></div>' +
+        '<p style="font-size:13px;color:var(--dim)">לחיצה על קלף מגדילה אותו.</p><div class="gal">' + Object.keys(E.CARDS).map(function (id) {
+          var d = E.CARDS[id];
+          return '<div class="gi">' + cardHTML(id + '-0', '', 'zoom') + '<div><b>' + d.n + '</b><span class="cnt">' + d.c + ' בחפיסה' + (d.v ? ' · ' + fmt(d.v) : '') + '</span><p>' + (CARDHELP[id] || HELP[d.t]) + '</p></div></div>';
+        }).join('') + '</div><button class="btn gold" data-act="closeCards">סגירה</button></div></div>';
+    }
     $('#extra').innerHTML = h;
   }
 
@@ -1433,8 +1502,9 @@ var Bot = (function () {
 
   /* ---------------- עקיצות, סמיילים והקלטות קוליות ---------------- */
   var EMO = ['😂', '🤣', '😏', '😎', '😱', '😭', '🔥', '👏', '💪', '😤', '🙈', '🤫', '🥱', '🤑', '🫣', '❤️'];
-  var TAUNTS = ['בוא בוא, נראה אותך! 😏', 'תשמרו טוב על הבנק...', 'אני מריח ריקייי באוויר 🗡️', 'יאללה, השעון רץ! ⏳',
-    'זה כל מה שיש לך?', 'תחשבי שוב! ✋', 'גיס גיס עד הכיס! 💰', 'מי פה האלוף? 🏆', 'שאפו!!! 👏', 'אכלת אותה! 🔥',
+  var TAUNTS = ['אכלת אותה!!! 🔥', 'הלך עלייך 😂', 'לאאאאאאא 😱', 'דיייייי 😤', 'נחש אתה! 🐍', 'לא מאמין!! 🤯', 'מה קורה ריקיייי', 'איך נפלו גיבורים',
+    'וואי וואי איזה עקיצה', 'אין עליי 😎', 'חכו חכו... 🤫', 'מי נגע לי בבנק?!', 'תביאו ת׳כסף 🤑', 'זה לא הוגן!!! 😭', 'בוא בוא, נראה אותך! 😏', 'תשמרו טוב על הבנק...', 'אני מריח ריקייי באוויר 🗡️', 'יאללה, השעון רץ! ⏳',
+    'זה כל מה שיש לך?', 'תחשבי שוב! ✋', 'גיס גיס עד הכיס! 💰', 'מי פה האלוף? 🏆', 'שאפו!!! 👏',
     'סבלנות, התור שלי מגיע...', 'עוד תבכו לי פה 😂'];
   var BANTER = {
     stolen: ['אכלת אותה! 🔥', 'תודה על הסט 😏', '😎', 'גיס גיס עד הכיס! 💰'],
@@ -1674,9 +1744,15 @@ var Bot = (function () {
   setInterval(tick, 250);
 
   /* ---------------- אירועי מגע ---------------- */
+  var backAt = 0;
+  function imBack() {
+    if (!S || !T || !S.P || !S.P[ME] || !S.P[ME].missed || S.phase === 'lobby' || S.phase === 'end') return;
+    var t = Date.now(); if (t - backAt < 2500) return; backAt = t;
+    T.send({ type: 'back', by: ME }).catch(function () {});
+  }
   var pressT = null, pressed = false;
   document.addEventListener('pointerdown', function (e) {
-    unlockAudio();
+    unlockAudio(); imBack();
     var c = e.target.closest && e.target.closest('.card[data-c]');
     pressed = false; clearTimeout(pressT);
     if (c && !c.closest('#flash') && !c.closest('.zoomc')) pressT = setTimeout(function () { pressed = true; ui.zoom = c.dataset.c; drawExtra(); }, 480);
@@ -1695,7 +1771,7 @@ var Bot = (function () {
       var up = el.parentElement && el.parentElement.closest('[data-act]'); if (!up) return;
       el = up; act = up.dataset.act; d = up.dataset;
     }
-    if ((act === 'closeOv' || act === 'closeRules' || act === 'closeReact') && el.classList.contains('ov') && e.target !== el) return;
+    if ((act === 'closeOv' || act === 'closeRules' || act === 'closeReact' || act === 'closeCards') && el.classList.contains('ov') && e.target !== el) return;
     switch (act) {
       case 'name': myName = d.n; LS.set('ms_name', myName); $('#nameInp').value = ''; drawHome(); break;
       case 'create': goOnline(null, true); break;
@@ -1703,6 +1779,9 @@ var Bot = (function () {
       case 'joinCode': var code = ($('#codeInp').value || '').replace(/\D/g, ''); if (code.length !== 5) return toast('קוד חדר הוא 5 ספרות'); goOnline(code, false); break;
       case 'practice': startPractice(); break;
       case 'rules': ui.rules = true; ui.menu = false; render(); break;
+      case 'cards': ui.cards = true; ui.rules = false; ui.menu = false; render(); break;
+      case 'closeCards': ui.cards = false; drawExtra(); break;
+      case 'bankD': a = myActions().bankD; if (a) send({ type: 'bank', a: a.a, d: true }); break;
       case 'closeRules': ui.rules = false; drawExtra(); break;
       case 'closeZoom': ui.zoom = null; drawExtra(); break;
       case 'closeOv': ui.menu = false; render(); break;
@@ -1781,6 +1860,7 @@ var Bot = (function () {
   function keepAwake() { try { if (navigator.wakeLock && !wake) navigator.wakeLock.request('screen').then(function (w) { wake = w; w.addEventListener('release', function () { wake = null; }); }, function () {}); } catch (e) {} }
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
+    imBack();
     keepAwake(); unlockAudio();
     if (mode === 'online' && Online.db) { try { Online.db.goOnline(); } catch (e) {} }
     if (S) render();
