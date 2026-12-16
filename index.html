@@ -289,6 +289,24 @@ h1{font-family:var(--disp);font-size:34px;line-height:1.05;text-align:center;col
 .gi b{font-family:var(--disp);font-weight:400;font-size:16px;color:var(--gold2);display:block}
 .gi .cnt{font-size:12.5px;color:var(--teal);font-weight:600}
 .gi p{font-size:13.5px;line-height:1.45;text-align:right;margin-top:3px}
+/* שורת ההודעות הקבועה בתחתית השולחן */
+#qbar{position:fixed;bottom:0;left:0;right:0;max-width:520px;margin:0 auto;z-index:55;display:flex;align-items:center;gap:7px;
+  padding:6px 10px calc(6px + env(safe-area-inset-bottom));background:rgba(8,13,34,.97);border-top:1px solid var(--line)}
+#qbar .inp{flex:1;min-height:40px;border-radius:20px;font-size:15px;padding:6px 14px;background:rgba(255,255,255,.07)}
+.qb{width:40px;height:40px;border-radius:50%;font-size:21px;flex:none;background:rgba(255,255,255,.08);display:grid;place-items:center}
+.qb.mic{background:rgba(239,83,80,.28)}
+.qb.go{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#2a1a00;font-size:18px}
+.qb{position:relative;touch-action:none;-webkit-user-select:none;user-select:none}
+.qb .vn{position:absolute;top:-5px;inset-inline-end:-5px;min-width:17px;height:17px;border-radius:9px;background:var(--gold);color:#2a1a00;font:700 11px var(--body);font-style:normal;display:grid;place-items:center;padding:0 3px}
+.qb.out{filter:grayscale(1);opacity:.55}
+#qbar.rec{background:#3a0d12;border-top-color:var(--red)}
+#qbar.rec .mic{background:var(--red);transform:scale(1.25);box-shadow:0 0 0 8px rgba(239,83,80,.3)}
+#qbar.rec .inp{background:linear-gradient(to left,rgba(239,83,80,.55) var(--rp,0%),rgba(255,255,255,.07) var(--rp,0%));pointer-events:none}
+#qbar.rec .inp::placeholder{color:#fff}
+.taunts{max-height:34dvh;overflow-y:auto}
+#table.on{padding-bottom:calc(53px + env(safe-area-inset-bottom))}
+#table .hand{padding-bottom:8px}
+#table .ov{bottom:calc(53px + env(safe-area-inset-bottom))}
 @media (max-height:640px){.opp .b{min-height:40px}.opp{--w:28px}.opp .tv{display:none}.mybank{--w:32px}.hand{--w:min(22vw,96px)}.mid{min-height:62px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -299,13 +317,14 @@ h1{font-family:var(--disp);font-size:34px;line-height:1.05;text-align:center;col
 <div id="home" class="screen on"></div>
 <div id="lobby" class="screen"></div>
 <div id="table" class="screen"></div>
+<div id="qbar" style="display:none"><button class="qb" data-act="react">😜</button><input class="inp" id="qInp" maxlength="120" placeholder="לכתוב למשפחה..." enterkeyhint="send" autocomplete="off"><button class="qb mic" id="qBtn" data-act="qGo">🎤</button></div>
 <div id="extra"></div>
 <div id="chat" class="ov" data-act="closeChat" style="display:none;z-index:60">
   <div class="sheet">
     <div style="display:flex;align-items:center"><h2 style="flex:1;text-align:right">💬 צ'אט ויומן המשחק</h2><button class="ib" data-act="closeChat">✕</button></div>
     <div class="msgs" id="msgs"></div>
     <div class="qrow" id="chatQuick"></div>
-    <div class="send"><button class="ib" data-act="recAsk" style="background:rgba(239,83,80,.25)">🎤</button><input class="inp" id="chatInp" maxlength="200" placeholder="לכתוב הודעה..." enterkeyhint="send"><button class="btn gold sm" data-act="sendChat">שלח</button></div>
+    <div class="send"><input class="inp" id="chatInp" maxlength="200" placeholder="לכתוב הודעה..." enterkeyhint="send"><button class="btn gold sm" data-act="sendChat">שלח</button></div>
   </div>
 </div>
 <div id="react"></div>
@@ -356,7 +375,7 @@ var Engine = (function () {
   };
 
   var HAND = 5, MAXP = 6, FREEZE_MS = 5 * 60 * 1000, REFILL = 40;
-  var DUMP_MIN = 5000, VOTE_MS = 45000, REFILL_MS = 30000, AWAY_MS = 4000;
+  var DUMP_MIN = 5000, VOTE_MS = 45000, REFILL_MS = 30000, AWAY_MS = 4000, VOX_PER_GAME = 5;
 
   function kind(c) { return c.split('-')[0]; }
   function def(c) { return CARDS[kind(c)]; }
@@ -767,6 +786,13 @@ var Engine = (function () {
         s.deadline = b.deadline;
         break;
 
+      // ----- הקלטה קולית: עד 5 לכל שחקן בכל משחק -----
+      case 'vox':
+        if (!s.P[pid] || s.phase === 'lobby' || s.phase === 'end') fail('אין משחק פעיל');
+        if ((s.P[pid].vox || 0) >= VOX_PER_GAME) fail('נגמרו לך ההקלטות למשחק הזה');
+        s.P[pid].vox = (s.P[pid].vox || 0) + 1;
+        break;
+
       // ----- שחקן שחזר אחרי שפספס תורות -----
       case 'back':
         if (!s.P[pid] || !s.P[pid].missed) fail('early');
@@ -829,7 +855,7 @@ var Engine = (function () {
   }
 
   return {
-    CARDS: CARDS, HAND: HAND, MAXP: MAXP, DUMP_MIN: DUMP_MIN,
+    CARDS: CARDS, VOX_PER_GAME: VOX_PER_GAME, HAND: HAND, MAXP: MAXP, DUMP_MIN: DUMP_MIN,
     kind: kind, def: def, typ: typ, val: val, setValue: setValue, score: score, nameOf: nameOf,
     isFrozen: isFrozen, validPair: validPair, setKind: setKind, canAttack: canAttack, stealable: stealable, legal: legal, battleOptions: battleOptions,
     newRoom: newRoom, act: act, leader: leader
@@ -1343,7 +1369,7 @@ var Bot = (function () {
     var stealIds = ui.target ? E.legal(S, ME, t).filter(function (x) { return x.type === 'steal' && x.c === ui.target; }).map(function (x) { return x.target; }) : [];
     var unread = chat.filter(function (m) { return m.p !== ME && m.k !== 'r' && m.t > chatSeenT; }).length;
     var h = '<div class="top"><div class="ttl">משפחה שכזו' + (room ? '<small>#' + room + '</small>' : '<small>אימון</small>') + '</div>' +
-      '<button class="ib" data-act="react">😜</button><button class="ib" data-act="chat">💬' + (unread > 0 && !chatOpen ? '<span class="dot">' + Math.min(unread, 99) + '</span>' : '') + '</button>' +
+      '<button class="ib" data-act="chat">💬' + (unread > 0 && !chatOpen ? '<span class="dot">' + Math.min(unread, 99) + '</span>' : '') + '</button>' +
       '<button class="ib" data-act="sound">' + (soundOn ? '🔊' : '🔇') + '</button><button class="ib" data-act="menu">☰</button></div>';
 
     h += '<div class="opps">' + others.map(function (p) {
@@ -1473,6 +1499,7 @@ var Bot = (function () {
   function render() {
     var scr = !S || !inGame() ? 'home' : S.phase === 'lobby' ? 'lobby' : 'table';
     ['home', 'lobby', 'table'].forEach(function (id) { $('#' + id).classList.toggle('on', id === scr); });
+    $('#qbar').style.display = scr === 'table' ? 'flex' : 'none'; if (scr === 'table' && !Rec.on) qSync();
     if (scr === 'lobby') drawLobby();
     if (scr === 'table') drawTable();
     drawExtra();
@@ -1493,6 +1520,21 @@ var Bot = (function () {
     var box = $('#msgs'); box.innerHTML = all.map(function (x) { return x.h; }).join('') || '<div class="m sys">עוד אין הודעות</div>';
     box.scrollTop = box.scrollHeight;
     chatSeenT = chat.length ? chat[chat.length - 1].t : chatSeenT;
+  }
+  // השורה הקבועה בתחתית השולחן: כותבים ושולחים, או מקליטים כשהשדה ריק
+  function qGo() {
+    var i = $('#qInp'), v = i.value.trim();
+    if (!v) return;                       // שדה ריק: הכפתור הוא ווקי טוקי (לחיצה ארוכה)
+    i.value = ''; qSync(); postMsg({ m: v });
+  }
+  function voxLeft() {
+    if (!S || !S.P || !S.P[ME] || S.phase === 'lobby') return E.VOX_PER_GAME;
+    return Math.max(0, E.VOX_PER_GAME - (S.P[ME].vox || 0));
+  }
+  function qSync() {
+    var b = $('#qBtn'), on = !!$('#qInp').value.trim(), left = voxLeft();
+    b.innerHTML = on ? '➤' : '🎤<i class="vn">' + left + '</i>';
+    b.classList.toggle('go', on); b.classList.toggle('out', !on && left === 0);
   }
   function sendChat() {
     var i = $('#chatInp'), v = i.value.trim(); if (!v) return;
@@ -1543,7 +1585,7 @@ var Bot = (function () {
       if (!mine) sfx('pop');
       return;
     }
-    if (!mine && !chatOpen) { bubble(m.p, esc(m.m), m.n, 'txt'); sfx('pop'); }
+    if (!chatOpen) { bubble(m.p, esc(m.m), m.n, 'txt'); if (!mine) sfx('pop'); }
   }
   // בועה צפה מעל השחקן ששלח (או מעל הבנק שלי)
   function bubble(pid, html, name, cls, ms) {
@@ -1586,15 +1628,15 @@ var Bot = (function () {
     var ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     if (ui.mic) {
       h += '<div class="recbox"><div class="recdot" style="animation:none">🎙️</div></div>';
-      if (ui.mic === 'ask') h += '<h2>מאשרים מיקרופון פעם אחת</h2><p>אחרי הלחיצה יקפוץ חלון קטן מהטלפון.<br>לוחצים בו <b style="color:var(--gold2)">"' + (ios ? 'אפשר' : 'אפשר / Allow') + '"</b> וזהו, מיד מתחילים להקליט.</p>' +
-        '<button class="btn gold" data-act="recStart">🎤 לאשר ולהקליט</button>';
+      if (ui.mic === 'ask') h += '<h2>מאשרים מיקרופון פעם אחת</h2><p>אחרי הלחיצה יקפוץ חלון קטן מהטלפון.<br>לוחצים בו <b style="color:var(--gold2)">"' + (ios ? 'אפשר' : 'אפשר / Allow') + '"</b> וזהו. מאז מחזיקים את המיקרופון, מדברים ומשחררים.</p>' +
+        '<button class="btn gold" data-act="micGrant">🎤 לאשר מיקרופון</button>';
       else if (ui.mic === 'file') h += '<h2>כאן המיקרופון חסום</h2><p>המשחק פתוח כרגע <b style="color:var(--gold2)">מקובץ בטלפון</b>, והדפדפן לא מאפשר מיקרופון בקובץ.<br>' +
         'כשנכנסים מהקישור של המשחק באינטרנט, הטלפון שואל פעם אחת ומאשרים בלחיצה.</p>';
-      else if (ui.mic === 'none') h += '<h2>לא נמצא מיקרופון</h2><p>ייתכן שאפליקציה אחרת משתמשת בו כרגע (שיחה, וואטסאפ). סוגרים אותה ומנסים שוב.</p><button class="btn gold" data-act="recStart">🔁 לנסות שוב</button>';
+      else if (ui.mic === 'none') h += '<h2>לא נמצא מיקרופון</h2><p>ייתכן שאפליקציה אחרת משתמשת בו כרגע (שיחה, וואטסאפ). סוגרים אותה ומנסים שוב.</p><button class="btn gold" data-act="micGrant">🔁 לנסות שוב</button>';
       else h += '<h2>המיקרופון נחסם</h2><p>כנראה פעם לחצו "חסום", ומאז הדפדפן לא שואל שוב. מתקנים ב-4 לחיצות:</p><ol class="steps">' +
         (ios ? '<li>למעלה בשורת הכתובת לוחצים על <b>aA</b></li><li><b>הגדרות אתר</b></li><li><b>מיקרופון</b></li><li>בוחרים <b>אפשר</b>, וחוזרים לכאן</li>'
              : '<li>למעלה, משמאל לכתובת, לוחצים על הסמל <b>🔒</b> או <b>ⓘ</b></li><li><b>הרשאות</b> (או "הגדרות אתר")</li><li><b>מיקרופון</b></li><li>בוחרים <b>אפשר</b>, וחוזרים לכאן</li>') +
-        '</ol><button class="btn gold" data-act="recStart">🔁 תיקנתי, לנסות שוב</button>';
+        '</ol><button class="btn gold" data-act="micGrant">🔁 תיקנתי, לנסות שוב</button>';
       h += '<button class="btn line sm" data-act="closeReact">סגירה</button>';
     } else if (Rec.on) {
       h += '<h2>🎤 מקליט...</h2><div class="recbox"><div class="recdot">🎙️</div><div class="recclk" id="recclk">0:00</div>' +
@@ -1604,7 +1646,7 @@ var Bot = (function () {
       h += '<div style="display:flex;align-items:center"><h2 style="flex:1;text-align:right">😜 לעקוץ את המשפחה</h2><button class="ib" data-act="closeReact">✕</button></div>' +
         '<div class="emos">' + EMO.map(function (e) { return '<button data-act="emo" data-e="' + e + '">' + e + '</button>'; }).join('') + '</div>' +
         '<div class="taunts">' + TAUNTS.map(function (t, i) { return '<button data-act="taunt" data-i="' + i + '">' + esc(t) + '</button>'; }).join('') + '</div>' +
-        '<button class="btn red" data-act="recAsk">🎤 להקליט עקיצה קולית (עד ' + VOX_MAX + ' שניות)</button>' +
+        '<p style="font-size:12.5px;color:var(--dim)">להקלטה: מחזיקים את כפתור ה-🎤 שבשורה למטה, מדברים ומשחררים.</p>' +
         '<button class="btn line sm" data-act="chat">💬 לצ׳אט המלא</button>';
     }
     box.innerHTML = h + '</div></div>';
@@ -1616,13 +1658,40 @@ var Bot = (function () {
   function fromFile() { return !/^https:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname); }
   function micHelp(kind) { ui.mic = kind; ui.react = true; drawReact(); }
   // לחיצה על 🎤: אם עוד לא אישרו, קודם מסבירים ואז הטלפון שואל
+  function micGrant() {     // מבקשים אישור פעם אחת, בלי להקליט
+    unlockAudio(); ui.mic = null; ui.react = false; drawReact();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return micHelp('file');
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (st) {
+      st.getTracks().forEach(function (t) { t.stop(); }); LS.set('ms_mic', '1');
+      toast('מעולה! עכשיו מחזיקים את המיקרופון, מדברים ומשחררים');
+    }, function (e) { LS.del('ms_mic'); micHelp(e && e.name === 'NotFoundError' ? 'none' : fromFile() ? 'file' : 'denied'); });
+  }
+  // ווקי טוקי: מחזיקים את הכפתור ומדברים, משחררים וזה נשלח
+  function pttDown() {
+    unlockAudio();
+    if (Rec.on || Rec.starting) return;
+    if (fromFile() && !window.__micTest) return micHelp('file');
+    if (voxLeft() <= 0) return toast('נגמרו לך ההקלטות למשחק הזה (5 לכל שחקן)');
+    if (LS.get('ms_mic') !== '1') return recAsk();
+    Rec.ptt = true; Rec.wantStop = false; recStart();
+  }
+  function pttUp() {
+    if (!Rec.ptt) return;
+    if (Rec.on) recStop(false); else if (Rec.starting) Rec.wantStop = true;
+  }
+  function qRecUI(sec) {
+    var bar = $('#qbar'), on = Rec.on && Rec.ptt;
+    bar.classList.toggle('rec', !!on);
+    $('#qInp').placeholder = on ? 'מקליט... ' + Math.max(0, Math.ceil(VOX_MAX - sec)) + ' · משחררים כדי לשלוח' : 'לכתוב למשפחה...';
+    bar.style.setProperty('--rp', on ? Math.min(100, sec / VOX_MAX * 100) + '%' : '0%');
+  }
   function recAsk() {
     unlockAudio();
     if (fromFile() && !window.__micTest) return micHelp('file');
-    if (LS.get('ms_mic') === '1') return recStart();
+    if (LS.get('ms_mic') === '1') return toast('מחזיקים את כפתור המיקרופון, מדברים ומשחררים');
     try {
       if (navigator.permissions && navigator.permissions.query) return navigator.permissions.query({ name: 'microphone' }).then(function (r) {
-        if (r.state === 'granted') { LS.set('ms_mic', '1'); recStart(); } else if (r.state === 'denied') micHelp('denied'); else micHelp('ask');
+        if (r.state === 'granted') { LS.set('ms_mic', '1'); toast('מחזיקים את כפתור המיקרופון, מדברים ומשחררים'); } else if (r.state === 'denied') micHelp('denied'); else micHelp('ask');
       }, function () { micHelp('ask'); });
     } catch (e) {}
     micHelp('ask');
@@ -1630,7 +1699,10 @@ var Bot = (function () {
   function recStart() {
     unlockAudio(); ui.mic = null;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return micHelp('file');
+    Rec.starting = true;
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function (st) {
+      Rec.starting = false;
+      if (Rec.wantStop) { Rec.wantStop = false; Rec.ptt = false; st.getTracks().forEach(function (t) { t.stop(); }); return toast('מחזיקים את הכפתור כל זמן שמדברים'); }
       var mr;
       try { mr = new MediaRecorder(st); } catch (e) { Rec.st = st; stopTracks(); return toast('לא הצלחתי להפעיל את המיקרופון'); }
       LS.set('ms_mic', '1');
@@ -1639,29 +1711,32 @@ var Bot = (function () {
       mr.onstop = function () {
         stopTracks(); unlockAudio();
         var dur = Math.min(VOX_MAX, (Date.now() - Rec.t0) / 1000);
+        Rec.ptt = false;
         if (Rec.cancel) return;
-        if (dur < 0.7) return toast('ההקלטה קצרה מדי');
+        if (dur < 0.6) return toast('קצר מדי. מחזיקים את הכפתור כל זמן שמדברים');
         finishRec(new Blob(Rec.chunks, { type: mr.mimeType || 'audio/webm' }));
       };
       mr.start(250);
-      ui.react = true; drawReact();
+      if (Rec.ptt) qRecUI(0); else { ui.react = true; drawReact(); }
+      if (navigator.vibrate) try { navigator.vibrate(30); } catch (e) {}
       clearInterval(Rec.timer);
       Rec.timer = setInterval(function () {
         var sec = (Date.now() - Rec.t0) / 1000;
         if (sec >= VOX_MAX) return recStop(false);
+        if (Rec.ptt) return qRecUI(sec);
         var c = $('#recclk'), b = $('#recbar');
         if (c) c.textContent = '0:0' + Math.floor(sec);
         if (b) b.style.width = (sec / VOX_MAX * 100) + '%';
       }, 150);
     }, function (e) {
-      LS.del('ms_mic');
+      LS.del('ms_mic'); Rec.starting = false; Rec.ptt = false;
       micHelp(e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'none' : fromFile() ? 'file' : 'denied');
     });
   }
   function recStop(cancel) {
     clearInterval(Rec.timer);
     if (!Rec.on) return;
-    Rec.on = false; Rec.cancel = cancel; ui.react = false; drawReact();
+    Rec.on = false; Rec.cancel = cancel; ui.react = false; drawReact(); qRecUI(0);
     try { if (Rec.mr && Rec.mr.state !== 'inactive') Rec.mr.stop(); else stopTracks(); } catch (e) { stopTracks(); }
   }
   function readBlob(b) {
@@ -1692,9 +1767,11 @@ var Bot = (function () {
     readBlob(blob).then(decode).then(function (buf) {
       var w = toWavB64(buf), id = 'v' + Date.now().toString(36) + ME.slice(-5).replace(/[^A-Za-z0-9]/g, 'x');
       voxCache[id] = w.b64;
-      var save = mode === 'online' ? Online.putVox(id, w.b64) : Promise.resolve(localVox[id] = w.b64);
-      return Promise.resolve(save).then(function () { postMsg({ m: '🎤', k: 'v', v: id, d: w.d }); });
-    }).catch(function () { toast('לא הצלחתי לשלוח את ההקלטה, נסו שוב'); });
+      var counted = S && S.P && S.P[ME] && S.phase !== 'lobby' && S.phase !== 'end' && T;
+      return Promise.resolve(counted ? T.send({ type: 'vox', by: ME }) : null).then(function () {
+        return mode === 'online' ? Online.putVox(id, w.b64) : (localVox[id] = w.b64);
+      }).then(function () { postMsg({ m: '🎤', k: 'v', v: id, d: w.d }); });
+    }).catch(function (e) { toast(e && e.rule ? e.message : 'לא הצלחתי לשלוח את ההקלטה, נסו שוב'); });
   }
   function getVox(id) {
     if (voxCache[id]) return Promise.resolve(voxCache[id]);
@@ -1753,14 +1830,17 @@ var Bot = (function () {
   var pressT = null, pressed = false;
   document.addEventListener('pointerdown', function (e) {
     unlockAudio(); imBack();
+    if (e.target.closest && e.target.closest('#qBtn') && !$('#qInp').value.trim()) { e.preventDefault(); pttDown(); }
     var c = e.target.closest && e.target.closest('.card[data-c]');
     pressed = false; clearTimeout(pressT);
     if (c && !c.closest('#flash') && !c.closest('.zoomc')) pressT = setTimeout(function () { pressed = true; ui.zoom = c.dataset.c; drawExtra(); }, 480);
   });
+  ['pointerup', 'pointercancel'].forEach(function (ev) { document.addEventListener(ev, pttUp); });
+  window.addEventListener('blur', pttUp);
   ['pointerup', 'pointercancel', 'pointermove'].forEach(function (ev) {
     document.addEventListener(ev, function (e) { if (ev !== 'pointermove' || Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(pressT); });
   });
-  document.addEventListener('contextmenu', function (e) { if (e.target.closest && e.target.closest('.card')) e.preventDefault(); });
+  document.addEventListener('contextmenu', function (e) { if (e.target.closest && (e.target.closest('.card') || e.target.closest('#qbar'))) e.preventDefault(); });
 
   document.addEventListener('click', function (e) {
     if (pressed) { pressed = false; e.preventDefault(); return; }
@@ -1804,11 +1884,13 @@ var Bot = (function () {
       case 'chat': ui.react = false; drawReact(); chatOpen = true; $('#chat').style.display = 'flex'; drawChat(); render(); break;
       case 'closeChat': if (e.target === el || el.tagName === 'BUTTON') { chatOpen = false; $('#chat').style.display = 'none'; render(); } break;
       case 'sendChat': sendChat(); break;
+      case 'qGo': qGo(); break;
       case 'react': ui.react = true; drawReact(); break;
       case 'closeReact': ui.mic = null; if (Rec.on) recStop(true); else { ui.react = false; drawReact(); } break;
       case 'emo': sendReact(d.e); break;
       case 'taunt': sendReact(TAUNTS[+d.i]); break;
       case 'recAsk': recAsk(); break;
+      case 'micGrant': micGrant(); break;
       case 'recStart': recStart(); break;
       case 'recSend': recStop(false); break;
       case 'recCancel': recStop(true); break;
@@ -1852,7 +1934,8 @@ var Bot = (function () {
       case 'unfreeze': ui.menu = false; send({ type: 'unfreeze' }); break;
     }
   }, true);
-  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'chatInp') sendChat(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'chatInp') sendChat(); if (e.key === 'Enter' && e.target.id === 'qInp') qGo(); });
+  document.addEventListener('input', function (e) { if (e.target.id === 'qInp') qSync(); });
   window.addEventListener('resize', function () { if (S && inGame() && S.phase !== 'lobby') render(); });
 
   // חזרה לאפליקציה אחרי שהמסך ננעל או שעברו לוואטסאפ: מתחברים מחדש ומקבלים את המצב העדכני
