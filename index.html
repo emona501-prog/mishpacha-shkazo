@@ -1974,7 +1974,7 @@ var Bot = (function () {
   });
   document.addEventListener('pointerdown', keepAwake, { once: true });
 
-  /* ---------------- סרטון פתיחה: פעם ביום, רק כשנכנסים מהאתר ---------------- */
+  /* ---------------- סרטון פתיחה: בכל כניסה, עם כפתור דילוג ---------------- */
   function introEnd() {
     var el = $('#intro'), v = $('#introV');
     try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
@@ -1982,7 +1982,6 @@ var Bot = (function () {
   }
   function introShow() {
     if (!/^https?:$/.test(location.protocol)) return;            // בקובץ מקומי אין סרטון
-    if (LS.get('ms_intro2') === new Date().toDateString()) return;   // כבר ראו היום
     if (urlRoom && myName) return;                                 // חוזרים למשחק באמצע: לא מעכבים
     var v = $('#introV');
     v.poster = IMAGES.cover; v.src = 'intro.mp4?v=2';
