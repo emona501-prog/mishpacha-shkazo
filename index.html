@@ -1978,14 +1978,14 @@ var Bot = (function () {
   function introEnd() {
     var el = $('#intro'), v = $('#introV');
     try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
-    el.style.display = 'none'; LS.set('ms_intro', new Date().toDateString());
+    el.style.display = 'none'; LS.set('ms_intro2', new Date().toDateString());
   }
   function introShow() {
     if (!/^https?:$/.test(location.protocol)) return;            // בקובץ מקומי אין סרטון
-    if (LS.get('ms_intro') === new Date().toDateString()) return;   // כבר ראו היום
+    if (LS.get('ms_intro2') === new Date().toDateString()) return;   // כבר ראו היום
     if (urlRoom && myName) return;                                 // חוזרים למשחק באמצע: לא מעכבים
     var v = $('#introV');
-    v.poster = IMAGES.cover; v.src = 'intro.mp4';
+    v.poster = IMAGES.cover; v.src = 'intro.mp4?v=2';
     v.onended = introEnd; v.onerror = introEnd;
     $('#intro').style.display = 'flex';
   }
