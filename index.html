@@ -1903,7 +1903,7 @@ var Bot = (function () {
       case 'start': send({ type: 'start' }); break;
       case 'invite':
         var url = location.origin + location.pathname + '?room=' + room;
-        window.open('https://wa.me/?text=' + encodeURIComponent('בואו לשחק "משפחה שכזו"! 🃏\nנכנסים מכאן: ' + url), '_blank'); break;
+        window.open('https://wa.me/?text=' + encodeURIComponent('בואו לשחק "משפחה שכזו"! 🃏\nנכנסים מכאן: ' + url + '\nמי שיש לו את האפליקציה: מצטרפים עם קוד החדר ' + room), '_blank'); break;
       case 'chat': ui.react = false; drawReact(); chatOpen = true; $('#chat').style.display = 'flex'; drawChat(); render(); break;
       case 'closeChat': if (e.target === el || el.tagName === 'BUTTON') { chatOpen = false; $('#chat').style.display = 'none'; render(); } break;
       case 'sendChat': sendChat(); break;
