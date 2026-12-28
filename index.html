@@ -1356,6 +1356,16 @@ var Bot = (function () {
     o.pass = L.filter(function (x) { return x.type === 'pass'; })[0];
     return o;
   }
+  // למה שני הקלפים שנבחרו אינם זוג
+  function whyNoPair(sel) {
+    var sp = sel.filter(function (c) { var t = E.typ(c); return t !== 'asset' && t !== 'joker'; })[0];
+    if (!sp) return sel.every(function (c) { return E.typ(c) === 'joker'; }) ? 'שני ג׳וקרים הם לא זוג. מחברים ג׳וקר לנכס' : 'אלה שני נכסים שונים. זוג הוא שני נכסים זהים, או ג׳וקר עם נכס';
+    var t = E.typ(sp), one = ' משחקים אותו לבד: השאר/י רק אותו מסומן';
+    if (t === 'dead') return 'וואט דאל לא מתחבר לזוג. נפטרים ממנו יחד עם נכס של 5,000 ₪ ומעלה';
+    if (t === 'steal') return 'ריקייי הוא קלף גניבה, לא נכס, ולכן אין ממנו זוג.' + one;
+    if (t === 'shabbat' || t === 'audit') return 'זה קלף פעולה, לא נכס, ולכן אין ממנו זוג.' + one;
+    return 'זה קלף הגנה, לא נכס, ולכן אין ממנו זוג. שומרים אותו לרגע שמנסים לגנוב ממך';
+  }
   function actsHTML() {
     var my = S.P[ME];
     if (S.phase !== 'play') return '<div class="hint">&nbsp;</div>';
@@ -1369,7 +1379,7 @@ var Bot = (function () {
       if (a.bank) return '<button class="btn gold" data-act="bank">💰 להפקיד זוג בבנק</button>';
       if (a.dump) return '<button class="btn red" data-act="dump">📱🗑️ להיפטר מוואט דאל</button>';
       var jk = sel.some(function (c) { return E.typ(c) === 'joker'; }), bothA = sel.every(function (c) { return E.typ(c) === 'asset' || E.typ(c) === 'joker'; });
-      return '<div class="hint">' + (S.audit && jk && bothA ? 'שיפי בודקת חשבונות: בלי ג׳וקר הסיבוב' : 'זה לא זוג. צריך שני נכסים זהים, או ג׳וקר עם נכס') + '</div>';
+      return '<div class="hint">' + (S.audit && jk && bothA ? 'שיפי בודקת חשבונות: בלי ג׳וקר הסיבוב' : whyNoPair(sel)) + '</div>';
     }
     var c = sel[0], t = E.typ(c);
     if (a.bankD) h += '<button class="btn gold" data-act="bankD">💰 זוג עם הזרוקים</button>';
